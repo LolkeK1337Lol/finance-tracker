@@ -1,79 +1,56 @@
 import {
+    ref,
+    onValue
+} from "firebase/database";
+import {
     db
 } from "../firebase";
 import {
     useEffect,
     useState
 } from "react";
-import {
-    collection,
-    onSnapshot
-} from "firebase/firestore";
 import TransactionModal from "../components/TransactionModal";
 import TransactionItem from "../components/TransactionItem";
+import Loading from "../components/Loading"; // Добавляем импорт
 
 export default function Home() {
-    const [transactions, setTransactions] = useState([]);
-    const [categories, setCategories] = useState([]);
+    const [transactions, setTransactions] = useState({});
+    const [categories, setCategories] = useState({});
     const [open, setOpen] = useState(false);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(true); // Добавляем состояние загрузки
 
     useEffect(() => {
+        setLoading(true);
+        const transactionsRef = ref(db, 'transactions');
+        const categoriesRef = ref(db, 'categories');
 
+        onValue(transactionsRef, (snapshot) => {
+            setTransactions(snapshot.val() || {});
+            setLoading(false);
+        });
 
-        const unsubscribeTransactions = onSnapshot(
-            collection(db, 'transactions'),
-            (snapshot) => {
-                const transactionsData = snapshot.docs.map(doc => ({
-                    id: doc.id,
-                    ...doc.data()
-                }));
-                setTransactions(transactionsData);
-                setLoading(false);
-            },
-            (error) => {
-                console.error("Ошибка загрузки транзакций:", error);
-                setLoading(false);
-            }
-        );
-
-
-        const unsubscribeCategories = onSnapshot(
-            collection(db, 'categories'),
-            (snapshot) => {
-                const categoriesData = {};
-                snapshot.forEach(doc => {
-                    categoriesData[doc.id] = doc.data();
-                });
-                setCategories(categoriesData);
-            },
-            (error) => {
-                console.error("Ошибка загрузки категорий:", error);
-            }
-        );
-
-        return () => {
-            unsubscribeTransactions();
-            unsubscribeCategories();
-        };
+        onValue(categoriesRef, (snapshot) => {
+            setCategories(snapshot.val() || {});
+        });
     }, []);
 
-
-    const total = transactions.reduce((sum, tx) => {
-        const cat = categories[tx.category];
+    const total = Object.values(transactions).reduce((sum, t) => {
+        const cat = categories[t.category];
         if (!cat) return sum;
         return cat.type === 'income' ?
-            sum + tx.amount :
-            sum - Math.abs(tx.amount);
+            sum + t.amount :
+            sum - t.amount;
     }, 0);
 
-
-    const sortedTransactions = [...transactions].sort(
-        (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-    );
-
+    // Добавляем проверку загрузки
     if (loading) {
-        return <div className = "container" > Loading transactions... < /div>;
+        return ( <
+            div className = "container" >
+            <
+            Loading / >
+            <
+            /div>
+        );
     }
 
     return ( <
@@ -87,37 +64,27 @@ export default function Home() {
         KGS < /div> <
         button onClick = {
             () => setOpen(true)
-        } > Add Transaction < /button> < /
+        } > Add < /button> < /
         div >
 
         {
-            sortedTransactions.length === 0 ? ( <
-                p style = {
-                    {
-                        textAlign: 'center',
-                        color: '#666'
-                    }
-                } >
-                No transactions yet.Add your first transaction!
-                <
-                /p>
-            ) : (
-                sortedTransactions.map(tx => ( <
-                    TransactionItem key = {
-                        tx.id
-                    }
-                    id = {
-                        tx.id
-                    }
-                    tx = {
-                        tx
-                    }
-                    categories = {
-                        categories
-                    }
-                    />
-                ))
-            )
+            Object.entries(transactions)
+            .sort((a, b) => new Date(b[1].createdAt) - new Date(a[1].createdAt))
+            .map(([id, tx]) => ( <
+                TransactionItem key = {
+                    id
+                }
+                id = {
+                    id
+                }
+                tx = {
+                    tx
+                }
+                categories = {
+                    categories
+                }
+                />
+            ))
         }
 
         {
